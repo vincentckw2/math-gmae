@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>快樂數數：10以內數量配對 (專業特教版)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&display=swap');
+        body {
+            font-family: 'Microsoft JhengHei', sans-serif;
+            background-color: #e0f2fe;
+            touch-action: manipulation;
+            user-select: none;
+            overflow-x: hidden;
+        }
+        .game-font {
+            font-family: 'ZCOOL+KuaiLe', cursive;
+        }
+        .bouncy {
+            animation: bounce 2s infinite;
+        }
+        @keyframes bounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-15px); }
+        }
+        .option-btn:active {
+            transform: scale(0.85);
+        }
+        /* 物件點算後的特效 */
+        .item-wrapper {
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        .item-counted {
+            filter: drop-shadow(0 0 15px rgba(59, 130, 246, 0.8));
+            transform: scale(0.8);
+            opacity: 0.6;
+        }
+        .count-badge {
+            position: absolute;
+            top: -15px;
+            right: -15px;
+            background: linear-gradient(135deg, #f87171, #dc2626);
+            color: white;
+            border-radius: 50%;
+            width: 36px;
+            height: 36px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+            font-weight: bold;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+            animation: popIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            z-index: 20;
+        }
+        @keyframes popIn {
+            from { transform: scale(0) rotate(-45deg); }
+            to { transform: scale(1) rotate(0); }
+        }
+        /* 閒置提示動畫 */
+        .idle-hint {
+            animation: pulse-glow 1.5s infinite;
+        }
+        @keyframes pulse-glow {
+            0% { transform: scale(1); filter: brightness(1); }
+            50% { transform: scale(1.1); filter: brightness(1.3); }
+            100% { transform: scale(1); filter: brightness(1); }
+        }
+        /* 進度條動畫 */
+        .train-progress {
+            transition: left 0.8s ease-in-out;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <div id="game-container" class="bg-white rounded-[3.5rem] shadow-2xl w-full max-w-2xl overflow-hidden relative border-[12px] border-blue-100">
+        
+        <!-- 視覺化進度條 (小火車軌道) -->
+        <div id="game-progress-container" class="hidden h-10 bg-slate-100 w-full relative border-b-2 border-slate-200">
+            <div id="train-track" class="absolute inset-0 flex items-center px-4">
+                <div class="h-1 w-full bg-slate-300 rounded-full"></div>
+            </div>
+            <div id="progress-train" class="train-progress absolute top-1 left-0 text-3xl">
+                🚂
+            </div>
+            <div class="absolute top-1 right-4 text-sm font-bold text-slate-400">終點站 🏁</div>
+        </div>
+
+        <!-- 首頁 -->
+        <div id="screen-home" class="p-12 text-center">
+            <div class="mb-6 flex justify-center text-8xl space-x-4">
+                <span>🍎</span><span>🐶</span><span>🚗</span>
+            </div>
+            <h1 class="text-6xl font-bold text-blue-600 mb-4 game-font bouncy">快樂數數大挑戰</h1>
+            <p class="text-xl text-blue-400 mb-10 font-bold">專為特教學生設計的趣味數學</p>
+            
+            <div class="space-y-8">
+                <div class="max-w-xs mx-auto">
+                    <label class="block text-2xl font-bold text-gray-600 mb-4">你好！請問你叫什麼名字？</label>
+                    <input type="text" id="player-name" placeholder="輸入名字" class="w-full p-5 border-4 border-blue-100 rounded-[2rem] text-3xl text-center focus:outline-none focus:border-blue-400 transition-all bg-blue-50">
+                </div>
+                
+                <div class="space-y-4">
+                    <p class="text-xl font-bold text-gray-500 uppercase tracking-widest">請選擇難度級別</p>
+                    <div class="grid grid-cols-1 gap-4">
+                        <button onclick="startGame('初組')" class="group relative overflow-hidden bg-green-400 hover:bg-green-500 text-white p-6 rounded-[2rem] text-3xl font-bold shadow-xl transition-all active:scale-95">
+                            初組 (1-3) 👶
+                        </button>
+                        <button onclick="startGame('中組')" class="group relative overflow-hidden bg-yellow-400 hover:bg-yellow-500 text-white p-6 rounded-[2rem] text-3xl font-bold shadow-xl transition-all active:scale-95">
+                            中組 (1-5) 👦
+                        </button>
+                        <button onclick="startGame('高組')" class="group relative overflow-hidden bg-red-400 hover:bg-red-500 text-white p-6 rounded-[2rem] text-3xl font-bold shadow-xl transition-all active:scale-95">
+                            高組 (1-10) 🎓
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 遊戲畫面 -->
+        <div id="screen-game" class="hidden p-8 text-center">
+            <div class="flex justify-between items-center mb-8">
+                <div class="flex items-center gap-2 bg-blue-600 text-white px-6 py-2 rounded-2xl font-bold shadow-lg">
+                    <span class="text-xl">👤</span>
+                    <span id="display-name" class="text-lg"></span>
+                </div>
+                <div class="flex gap-4">
+                    <div class="bg-yellow-400 text-white px-6 py-2 rounded-2xl font-bold shadow-lg">
+                        ⭐ <span id="current-score" class="text-2xl">0</span>
+                    </div>
+                    <div class="bg-white border-4 border-purple-200 text-purple-600 px-6 py-1 rounded-2xl font-bold">
+                        題號 <span id="question-number" class="text-2xl">1</span>/10
+                    </div>
+                </div>
+            </div>
+
+            <div class="mb-6">
+                <h2 class="text-4xl font-extrabold text-gray-800 mb-3 tracking-tight">請數一數有幾個？</h2>
+                <div id="hint-label" class="inline-flex items-center gap-3 bg-blue-100 text-blue-700 px-6 py-2 rounded-full text-lg font-bold">
+                    <span class="animate-bounce">👉</span> 點一下物件數數看
+                </div>
+                
+                <!-- 物件展示區 -->
+                <div id="items-display" class="mt-8 bg-slate-50 border-4 border-dashed border-slate-200 rounded-[3rem] p-10 flex flex-wrap justify-center items-center gap-8 min-h-[300px]">
+                    <!-- 動態生成物件 -->
+                </div>
+            </div>
+
+            <!-- 選項區 (置中且大尺寸) -->
+            <div id="options-container" class="flex flex-wrap justify-center items-center gap-6 mt-10">
+                <!-- 動態生成按鈕 -->
+            </div>
+
+            <!-- 即時回饋 -->
+            <div id="feedback-area" class="mt-8 min-h-[80px] text-5xl font-black transition-all duration-300"></div>
+        </div>
+
+        <!-- 最後一頁：統計與回顧 -->
+        <div id="screen-leaderboard" class="hidden p-10 text-center max-h-[90vh] overflow-y-auto">
+            <div class="text-8xl mb-6">🎖️</div>
+            <h2 class="text-5xl font-black text-blue-600 mb-8 game-font">小小數學家報告</h2>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10">
+                <div class="bg-blue-50 rounded-[2.5rem] p-8 border-2 border-blue-100">
+                    <p class="text-gray-500 font-bold mb-2 uppercase tracking-widest">總得分</p>
+                    <p id="final-score" class="text-7xl font-black text-blue-600">0</p>
+                </div>
+                <div class="bg-green-50 rounded-[2.5rem] p-8 border-2 border-green-100">
+                    <p class="text-gray-500 font-bold mb-2 uppercase tracking-widest">準確度</p>
+                    <p id="accuracy-rate" class="text-7xl font-black text-green-600">0%</p>
+                </div>
+            </div>
+
+            <!-- 教學建議回顧 -->
+            <div id="review-section" class="hidden text-left bg-white rounded-[2.5rem] p-8 mb-10 border-4 border-red-50 shadow-sm">
+                <h3 class="text-3xl font-black text-red-500 mb-6 flex items-center gap-3">
+                    <span class="bg-red-500 text-white w-10 h-10 flex items-center justify-center rounded-full text-xl">!</span>
+                    老師講解重點
+                </h3>
+                <div id="wrong-questions-list" class="space-y-8"></div>
+            </div>
+
+            <button onclick="resetGame()" class="group bg-blue-600 hover:bg-blue-700 text-white px-16 py-6 rounded-full text-3xl font-black shadow-2xl transition-all active:scale-95">
+                再挑戰一次 🚀
+            </button>
+        </div>
+    </div>
+
+    <!-- 教學視窗 -->
+    <div id="explanation-modal" class="hidden fixed inset-0 bg-blue-900/60 backdrop-blur-md flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-[3.5rem] p-12 max-w-lg w-full text-center shadow-2xl border-[12px] border-blue-50">
+            <div class="text-9xl mb-6">🖐️</div>
+            <h3 class="text-4xl font-black text-blue-600 mb-6">我們一起再數一次</h3>
+            <p id="explanation-text" class="text-3xl mb-10 text-gray-700 leading-relaxed font-bold"></p>
+            <button onclick="closeModal()" class="bg-green-500 hover:bg-green-600 text-white w-full py-6 rounded-full text-3xl font-black shadow-xl transition-all active:scale-95">
+                好！我看清楚了
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const ASSETS = {
+            '健康水果': ['🍎', '🍌', '🍇', '🍓', '🍊'],
+            '可愛動物': ['🐶', '🐱', '🦁', '🐰', '🐼'],
+            '學校用品': ['✏️', '✂️', '📏', '🎨', '🎒'],
+            '交通工具': ['🚗', '🚌', '🚑', '✈️', '🚢'],
+            '海洋生物': ['🐙', '🐢', '🐬', '🐳', '🦀']
+        };
+
+        const PRAISE = ["太棒了！", "答對了，你好聰明！", "你做得非常出色！", "完全正確！", "數得真準！"];
+        
+        let gameState = {
+            playerName: "學生",
+            group: "中組",
+            currentQuestion: 1,
+            score: 0,
+            correctAnswer: 0,
+            currentIcon: '',
+            attempts: 0,
+            wrongQuestions: [],
+            currentStepCount: 0,
+            idleTimer: null
+        };
+
+        function speak(text) {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel(); // 停止之前的語音
+                const msg = new SpeechSynthesisUtterance(text);
+                msg.lang = 'zh-HK';
+                msg.rate = 0.9; // 稍微慢一點，適合特教
+                window.speechSynthesis.speak(msg);
+            }
+        }
+
+        function startGame(groupName) {
+            const nameInput = document.getElementById('player-name').value;
+            gameState.playerName = nameInput.trim() || "學生";
+            gameState.group = groupName;
+            gameState.score = 0;
+            gameState.currentQuestion = 1;
+            gameState.wrongQuestions = [];
+            
+            document.getElementById('screen-home').classList.add('hidden');
+            document.getElementById('screen-game').classList.remove('hidden');
+            document.getElementById('game-progress-container').classList.remove('hidden');
+            document.getElementById('display-name').innerText = gameState.playerName;
+            
+            generateQuestion();
+        }
+
+        function resetIdleTimer() {
+            clearTimeout(gameState.idleTimer);
+            // 移除所有物件的閃爍
+            document.querySelectorAll('.item-wrapper').forEach(el => el.classList.remove('idle-hint'));
+            
+            gameState.idleTimer = setTimeout(() => {
+                // 如果學生超過 8 秒沒動作，讓尚未點擊的物件閃爍
+                document.querySelectorAll('.item-wrapper:not(.item-counted)').forEach(el => {
+                    el.classList.add('idle-hint');
+                });
+                speak("試試看點一下圖案數數看");
+            }, 8000);
+        }
+
+        function generateQuestion() {
+            gameState.attempts = 0;
+            gameState.currentStepCount = 0;
+            document.getElementById('question-number').innerText = gameState.currentQuestion;
+            document.getElementById('current-score').innerText = gameState.score;
+            document.getElementById('feedback-area').innerText = "";
+            
+            // 更新小火車進度
+            const progress = (gameState.currentQuestion - 1) / 10;
+            document.getElementById('progress-train').style.left = `calc(${progress * 90}% + 10px)`;
+            
+            let maxCount, optionsCount;
+            if (gameState.group === '初組') { maxCount = 3; optionsCount = 2; }
+            else if (gameState.group === '中組') { maxCount = 5; optionsCount = 3; }
+            else { maxCount = 10; optionsCount = 4; }
+
+            gameState.correctAnswer = Math.floor(Math.random() * maxCount) + 1;
+            const categories = Object.keys(ASSETS);
+            const category = categories[Math.floor(Math.random() * categories.length)];
+            gameState.currentIcon = ASSETS[category][Math.floor(Math.random() * ASSETS[category].length)];
+
+            const display = document.getElementById('items-display');
+            display.innerHTML = "";
+            for (let i = 0; i < gameState.correctAnswer; i++) {
+                const wrapper = document.createElement('div');
+                wrapper.className = "item-wrapper relative inline-block transition-all";
+                
+                const item = document.createElement('div');
+                item.className = "text-7xl sm:text-8xl cursor-pointer p-4 select-none";
+                item.innerHTML = gameState.currentIcon;
+                
+                wrapper.onclick = function() {
+                    resetIdleTimer();
+                    if (!this.classList.contains('item-counted')) {
+                        gameState.currentStepCount++;
+                        this.classList.add('item-counted');
+                        this.classList.remove('idle-hint');
+                        
+                        const badge = document.createElement('div');
+                        badge.className = "count-badge";
+                        badge.innerText = gameState.currentStepCount;
+                        this.appendChild(badge);
+                        
+                        speak(gameState.currentStepCount.toString());
+                        
+                        // 觸覺震動回饋 (若設備支援)
+                        if (navigator.vibrate) navigator.vibrate(50);
+                    }
+                };
+                
+                wrapper.appendChild(item);
+                display.appendChild(wrapper);
+            }
+
+            const optionsContainer = document.getElementById('options-container');
+            optionsContainer.innerHTML = "";
+            let options = [gameState.correctAnswer];
+            while (options.length < optionsCount) {
+                let rand = Math.floor(Math.random() * (maxCount + 2)) + 1;
+                if (!options.includes(rand)) options.push(rand);
+            }
+            options.sort((a, b) => a - b);
+
+            options.forEach(opt => {
+                const btn = document.createElement('button');
+                btn.className = "option-btn bg-white border-[6px] border-blue-400 hover:border-blue-600 text-blue-600 rounded-[2.5rem] w-32 h-32 flex items-center justify-center text-6xl font-black shadow-2xl transition-all active:bg-blue-50";
+                btn.innerText = opt;
+                btn.onclick = () => {
+                    resetIdleTimer();
+                    checkAnswer(opt);
+                };
+                optionsContainer.appendChild(btn);
+            });
+            
+            resetIdleTimer();
+        }
+
+        function checkAnswer(selected) {
+            const feedback = document.getElementById('feedback-area');
+            if (selected === gameState.correctAnswer) {
+                const praise = PRAISE[Math.floor(Math.random() * PRAISE.length)];
+                feedback.innerHTML = `<span class="text-green-500">🌈 ${praise} 🌈</span>`;
+                speak(praise);
+                
+                if (gameState.attempts === 0) gameState.score += 10;
+                
+                setTimeout(nextQuestion, 2000);
+            } else {
+                // 錯題分析記錄
+                if (gameState.attempts === 0) {
+                    let analysis = "";
+                    if (gameState.currentStepCount < gameState.correctAnswer) analysis = "漏數了";
+                    else if (gameState.currentStepCount > gameState.correctAnswer) analysis = "數重複了";
+                    else analysis = "數對了但選錯數字";
+
+                    gameState.wrongQuestions.push({
+                        icon: gameState.currentIcon,
+                        correct: gameState.correctAnswer,
+                        selected: selected,
+                        counted: gameState.currentStepCount,
+                        qNum: gameState.currentQuestion,
+                        reason: analysis
+                    });
+                }
+                
+                gameState.attempts++;
+                gameState.score = Math.max(0, gameState.score - 5);
+                document.getElementById('current-score').innerText = gameState.score;
+                
+                if (gameState.attempts >= 2) {
+                    showExplanation();
+                } else {
+                    feedback.innerHTML = `<span class="text-red-400">👋 再試試看！</span>`;
+                    speak("不對喔，再數一次試試看");
+                }
+            }
+        }
+
+        function showExplanation() {
+            const modal = document.getElementById('explanation-modal');
+            const text = document.getElementById('explanation-text');
+            text.innerHTML = `一共有 <span class="text-blue-600 text-6xl font-black">${gameState.correctAnswer}</span> 個。<br><br>我們剛才數到了 <span class="text-red-500 font-black">${gameState.correctAnswer}</span>。`;
+            modal.classList.remove('hidden');
+            speak("我們一起數，這題一共有" + gameState.correctAnswer + "個");
+        }
+
+        function closeModal() {
+            document.getElementById('explanation-modal').classList.add('hidden');
+            nextQuestion();
+        }
+
+        function nextQuestion() {
+            if (gameState.currentQuestion < 10) {
+                gameState.currentQuestion++;
+                generateQuestion();
+            } else {
+                showFinalReport();
+            }
+        }
+
+        function showFinalReport() {
+            clearTimeout(gameState.idleTimer);
+            document.getElementById('screen-game').classList.add('hidden');
+            document.getElementById('game-progress-container').classList.add('hidden');
+            document.getElementById('screen-leaderboard').classList.remove('hidden');
+            
+            document.getElementById('final-score').innerText = gameState.score;
+            const accuracy = Math.round(((10 - gameState.wrongQuestions.length) / 10) * 100);
+            document.getElementById('accuracy-rate').innerText = accuracy + "%";
+
+            if (gameState.score >= 80) {
+                confetti({ particleCount: 200, spread: 80, origin: { y: 0.7 } });
+                speak("太棒了！你是數數小專家！");
+            } else {
+                speak("挑戰完成！你已經很努力了，我們下次再加油！");
+            }
+
+            const reviewSection = document.getElementById('review-section');
+            const wrongList = document.getElementById('wrong-questions-list');
+            if (gameState.wrongQuestions.length > 0) {
+                reviewSection.classList.remove('hidden');
+                wrongList.innerHTML = "";
+                gameState.wrongQuestions.forEach(q => {
+                    const item = document.createElement('div');
+                    item.className = "bg-slate-50 p-6 rounded-[2rem] border-2 border-slate-100";
+                    item.innerHTML = `
+                        <div class="flex items-center justify-between mb-4">
+                            <span class="bg-blue-600 text-white px-4 py-1 rounded-full text-lg font-bold">第 ${q.qNum} 題回顧</span>
+                            <span class="text-red-500 font-bold">正確答案是：${q.correct}</span>
+                        </div>
+                        <div class="flex flex-wrap gap-3 text-4xl mb-4 bg-white p-4 rounded-2xl border border-slate-200">
+                            ${q.icon.repeat(q.correct)}
+                        </div>
+                        <div class="bg-blue-50 p-4 rounded-xl text-lg">
+                            <p class="text-blue-800 font-bold">💡 分析結果：學生在點算時「<span class="text-red-600">${q.reason}</span>」。</p>
+                            <p class="text-slate-600 mt-2">建議：練習時引導學生點擊一個物件就唸出一個數字，動作與聲音要同步喔！</p>
+                        </div>
+                    `;
+                    wrongList.appendChild(item);
+                });
+            } else { reviewSection.classList.add('hidden'); }
+        }
+
+        function resetGame() {
+            document.getElementById('screen-leaderboard').classList.add('hidden');
+            document.getElementById('screen-home').classList.remove('hidden');
+            document.getElementById('player-name').value = "";
+        }
+    </script>
+</body>
+</html>
